@@ -110,6 +110,7 @@ function createTestModel(
     readonly id?: string;
     readonly protocol?: Model['protocol'];
     readonly providerType?: string;
+    readonly headers?: Readonly<Record<string, string>>;
   } = {},
 ): Model {
   const providerType = options.providerType;
@@ -134,7 +135,7 @@ function createTestModel(
       },
       maxContextSize: 1000,
     },
-    endpoint: { baseUrl: 'https://example.test/v1', headers: {} },
+    endpoint: { baseUrl: 'https://example.test/v1', headers: options.headers ?? {} },
     providerType,
     providerName: 'kimi',
   };
@@ -775,6 +776,201 @@ describe('AgentProfileService (wire-backed config.update)', () => {
     expect(host.svc.getModelProviderType()).toBeUndefined();
   });
 
+  it('expands session placeholders into request-scoped headers', () => {
+    modelCatalog = createModelCatalogStub({
+      'example-model': createTestModel({
+        id: 'example-model',
+        headers: {
+          'x-session-id': '{session_id}',
+          'x-session-upper': '{SESSION_ID}',
+          'x-static': 'keep-me',
+        },
+      }),
+    });
+    const host = buildHost('profile-header-placeholders');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+
+    host.svc.update({ modelAlias: 'example-model', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toMatchObject({
+      model: { cacheKey: 'session-test' },
+      endpoint: {
+        headers: {
+          'x-session-id': 'session-test',
+          'x-session-upper': 'session-test',
+        },
+      },
+    });
+  });
+  it('uses the resolved Kimi effort instead of the configured default', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-effort-resolved');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { effort: ' max ' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'high', keep: 'all' } },
+    });
+  });
+
+  it('forces the environment Kimi effort instead of the resolved effort', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-effort-force');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { effort: 'low', forcedEffort: ' max ' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+    expect(host.svc.data().thinkingLevel).toBe('high');
+    expect(modelOf(host.agentState).thinkingLevel).toBe('high');
+    expect(host.svc.resolveModelContext().thinkingLevel).toBe('max');
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'max', keep: 'all' } },
+    });
+  });
+
+  it('does not leak a forced Kimi effort when switching to a non-Kimi model', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+      'other-code': createTestModel({ id: 'other-code', protocol: 'anthropic' }),
+    });
+    const host = buildHost('profile-thinking-effort-force-switch');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { forcedEffort: 'max' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+    expect(host.svc.data().thinkingLevel).toBe('high');
+    expect(host.svc.resolveModelContext().thinkingLevel).toBe('max');
+    expect(host.svc.resolveRequestParams().model?.thinking?.effort).toBe('max');
+
+    host.svc.update({ modelAlias: 'other-code' });
+    expect(host.svc.data().thinkingLevel).toBe('high');
+    expect(host.svc.resolveModelContext().thinkingLevel).toBe('high');
+    expect(host.svc.resolveRequestParams().model?.thinking?.effort).toBe('high');
+  });
+
+  it('applies thinking.keep model override on the Anthropic path', () => {
+    modelCatalog = createModelCatalogStub({
+      'claude-code': createTestModel({ id: 'claude-code', protocol: 'anthropic' }),
+    });
+    const host = buildHost('profile-thinking-keep-anthropic');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['modelOverrides'] = { temperature: 0.3, thinkingKeep: 'all' };
+
+    host.svc.update({ modelAlias: 'claude-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: {
+        cacheKey: 'session-test',
+        sampling: { temperature: 0.3 },
+        thinking: { effort: 'high', keep: 'all' },
+      },
+    });
+  });
+
+  it('forces Kimi effort through Anthropic without Kimi generation kwargs', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ protocol: 'anthropic', providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-effort-force-anthropic');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { forcedEffort: 'max' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveModelContext().thinkingLevel).toBe('max');
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'max', keep: 'all' } },
+    });
+  });
+
+  it('defaults thinking.keep to "all" when thinking is enabled on Kimi', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-keep-default');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'high', keep: 'all' } },
+    });
+  });
+
+  it('treats an off env thinking.keep override as disabled on Kimi', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-keep-env-off');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['modelOverrides'] = { thinkingKeep: 'off' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+
+    const params = host.svc.resolveRequestParams();
+    expect(params.model?.cacheKey).toBe('session-test');
+    expect(params.model?.thinking?.effort).toBe('high');
+    expect(params.model?.thinking?.keep).toBeUndefined();
+  });
+
+  it('applies config thinking.keep on the Anthropic path', () => {
+    modelCatalog = createModelCatalogStub({
+      'claude-code': createTestModel({ id: 'claude-code', protocol: 'anthropic' }),
+    });
+    const host = buildHost('profile-thinking-keep-anthropic-config');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { keep: 'config-keep' };
+
+    host.svc.update({ modelAlias: 'claude-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'high', keep: 'config-keep' } },
+    });
+  });
+
+  it('does not apply thinking.keep model override when thinking is off', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-thinking-keep-off');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+    configValues['thinking'] = { forcedEffort: 'max' };
+    configValues['modelOverrides'] = { temperature: 0.3, thinkingKeep: 'all' };
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'off' });
+    expect(host.svc.resolveModelContext().thinkingLevel).toBe('off');
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: {
+        cacheKey: 'session-test',
+        sampling: { temperature: 0.3 },
+        thinking: { effort: 'off', keep: undefined },
+      },
+    });
+  });
+
+  it('uses the session id as a Kimi prompt cache hint', () => {
+    modelCatalog = createModelCatalogStub({
+      'kimi-code': createTestModel({ providerType: 'kimi' }),
+    });
+    const host = buildHost('profile-prompt-cache-key');
+    host.svc.configure({ emitStatusUpdated: () => undefined });
+
+    host.svc.update({ modelAlias: 'kimi-code', thinkingLevel: 'high' });
+
+    expect(host.svc.resolveRequestParams()).toEqual({
+      model: { cacheKey: 'session-test', thinking: { effort: 'high', keep: 'all' } },
+    });
+  });
+
+>>>>>>> fabc41f9ef (fix(agent-core-v2): openai cache key and session header placeholders)
   it('resolves the session cache-key intent for non-Kimi protocols too', () => {
     modelCatalog = createModelCatalogStub({
       'claude-sonnet': createTestModel({ id: 'claude-sonnet', protocol: 'anthropic' }),

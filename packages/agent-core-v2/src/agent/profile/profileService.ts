@@ -618,6 +618,12 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
       temperature: overrides?.temperature,
       topP: overrides?.topP,
     };
+    const headers =
+      model === undefined
+        ? undefined
+        : expandHeaderPlaceholders(model.endpoint.headers, {
+            session_id: this.sessionContext.sessionId,
+          });
     return {
       ...(stream === undefined ? {} : { protocol: { stream } }),
       model: {
@@ -633,6 +639,7 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
           ),
         },
       },
+      endpoint: { headers },
     };
   }
 
@@ -960,4 +967,24 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
       organizationInstructions: (await this.sessionSnapshots.get('organizationInstructions')) ?? undefined,
     };
   }
+}
+
+/**
+ * Expand `{session_id}` (case-insensitive) in header values. Returns only
+ * changed entries so request-scoped headers override the model defaults.
+ */
+export function expandHeaderPlaceholders(
+  headers: Readonly<Record<string, string>>,
+  vars: Readonly<{ session_id: string }>,
+): Record<string, string> | undefined {
+  const expanded: Record<string, string> = {};
+  let changed = false;
+  for (const [name, value] of Object.entries(headers)) {
+    const next = value.replaceAll(/\{session_id\}/gi, vars.session_id);
+    if (next !== value) {
+      expanded[name] = next;
+      changed = true;
+    }
+  }
+  return changed ? expanded : undefined;
 }
