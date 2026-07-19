@@ -376,6 +376,7 @@ export * from '#/agent/agentsMdReminder/agentsMdReminderService';
 export * from '#/features/toolSelect/tools/select-tools/select-tools';
 export * from '#/features/toolSelect/dynamicTools';
 export * from '#/features/toolSelect/toolSelectOps';
+export * from '#/features/toolSelect/recentTools';
 export * from '#/features/toolSelect/toolSelect';
 export * from '#/features/toolSelect/toolSelectService';
 export * from '#/features/toolSelect/toolSelectAnnouncements';
@@ -385,7 +386,6 @@ export * from '#/agent/toolPolicy/configSection';
 export * from '#/agent/toolPolicy/evaluate';
 export * from '#/agent/toolPolicy/toolPolicy';
 export * from '#/agent/toolPolicy/toolPolicyService';
-
 import '#/agent/task/configSection';
 export {
   resolveAgentTaskConfig,
@@ -629,6 +629,8 @@ export * from '#/agent/fullCompaction/contextRecovery';
 export * from '#/agent/fullCompaction/compactionInstruction';
 export * from '#/agent/loop/requesterContract';
 export * from '#/agent/loop/llmRequestOps';
+export * from '#/agent/fullCompaction/handoffStructure';
+import '#/agent/fullCompaction/microCompactionFlag';
 export * from '#/_base/utils/promise';
 export * from '#/_base/utils/retry';
 export * from '#/_base/utils/timer';
