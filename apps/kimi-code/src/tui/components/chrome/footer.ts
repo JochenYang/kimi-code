@@ -239,18 +239,34 @@ function shortenCwd(path: string, home: string | undefined): string {
   return `…/${tail}`;
 }
 
-function formatContextStatus(usage: number, tokens?: number, maxTokens?: number): string {
+function formatContextStatus(
+  usage: number,
+  tokens?: number,
+  maxTokens?: number,
+  lastTokenSpeed?: number | null,
+): string {
+  let context: string;
   if (maxTokens !== undefined && maxTokens > 0 && tokens !== undefined) {
     const pct = String(usagePercent(tokens, maxTokens));
-    return t({
+    context = t({
       en: `context: ${pct}% (${formatTokenCount(tokens)}/${formatTokenCount(maxTokens)})`,
       zh: `上下文：${pct}%（${formatTokenCount(tokens)}/${formatTokenCount(maxTokens)}）`,
     });
+  } else {
+    context = t({
+      en: `context: ${String(usagePercentFromRatio(usage))}%`,
+      zh: `上下文：${String(usagePercentFromRatio(usage))}%`,
+    });
   }
-  return t({
-    en: `context: ${String(usagePercentFromRatio(usage))}%`,
-    zh: `上下文：${String(usagePercentFromRatio(usage))}%`,
-  });
+  if (
+    lastTokenSpeed !== null &&
+    lastTokenSpeed !== undefined &&
+    Number.isFinite(lastTokenSpeed) &&
+    lastTokenSpeed > 0
+  ) {
+    return `${Math.round(lastTokenSpeed)} tok/s  ${context}`;
+  }
+  return context;
 }
 
 function worktreeCwdSegments(
@@ -719,6 +735,7 @@ export class FooterComponent implements Component, DomComponent {
       state.contextUsage,
       state.contextTokens,
       state.maxContextTokens,
+      state.lastTokenSpeed,
     );
     const contextWidth = visibleWidth(contextText);
     let line2: string;
