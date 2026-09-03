@@ -20,6 +20,7 @@ import {
   llmMessageFromError,
   parseRetryAfterMs,
 } from '#/features/providerCatalog/catalog/errors';
+import { isTransientHttpStatus } from '@moonshot-ai/core/llm/protocol/rules/status';
 
 class APIUserAbortError extends Error {
   constructor(message = 'Request was aborted.') {
@@ -92,9 +93,10 @@ describe('isRetryableGenerateError', () => {
     expect(isRetryableGenerateError(new APIEmptyResponseError('empty'))).toBe(true);
   });
 
-  it.each([408, 409, 429, 500, 502, 503, 504, 529])(
+  it.each([408, 409, 429, 500, 502, 503, 504, 524, 529])(
     'treats HTTP %i as retryable',
     (statusCode) => {
+      expect(isTransientHttpStatus(statusCode)).toBe(true);
       expect(isRetryableGenerateError(new APIStatusError(statusCode, 'retryable', true))).toBe(true);
     },
   );
@@ -106,6 +108,7 @@ describe('isRetryableGenerateError', () => {
   });
 
   it.each([400, 401, 403, 404, 422])('treats HTTP %i as non-retryable', (statusCode) => {
+    expect(isTransientHttpStatus(statusCode)).toBe(false);
     expect(isRetryableGenerateError(new APIStatusError(statusCode, 'non-retryable', false))).toBe(false);
   });
 
