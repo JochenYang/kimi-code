@@ -93,7 +93,7 @@ describe('isRetryableGenerateError', () => {
     expect(isRetryableGenerateError(new APIEmptyResponseError('empty'))).toBe(true);
   });
 
-  it.each([408, 409, 429, 500, 502, 503, 504, 524, 529])(
+  it.each([408, 409, 429, 500, 502, 503, 504, 524, 529, 554])(
     'treats HTTP %i as retryable',
     (statusCode) => {
       expect(isTransientHttpStatus(statusCode)).toBe(true);
