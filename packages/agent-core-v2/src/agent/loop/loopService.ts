@@ -13,8 +13,15 @@ import { timeoutOutcome } from '#/_base/utils/promise';
 import { AgentLoopRequestObserver } from './requestObservation';
 import { registerAgentMediaPolicy, registerAgentMediaTools } from './mediaPolicy';
 import type { RequestConfigSnapshot } from './requesterContract';
+import { requestSourceOf } from './requesterContract';
 import { AgentLoopProjector } from './projector';
-import { createStructureRecovery, createStructureResolver } from './projectionPolicy';
+import {
+  createContentProjectionResolver,
+  createStructureRecovery,
+  createStructureResolver,
+} from './projectionPolicy';
+import { CONTENT_PROJECTION_FLAG_ID } from './flag';
+import type { ContentProjectionOptions } from './contentProjection';
 import { createToolSelectResolver } from './toolSelectPolicy';
 import { createManagedInstructionsResolver } from './managedInstructionsPolicy';
 import { RequestMetadataTracker, createRequestMetadataResolver } from './requestMetadata';
@@ -39,6 +46,7 @@ import { IAgentTaskOutputService, taskNotificationId } from '#/agent/task/taskOu
 import { restoreTaskCompletions } from '#/agent/task/completionRestore';
 import { completionMessage as coreCompletionMessage, type ToolCompletionInput } from '@moonshot-ai/core/loop/tool/outcome';
 import { IConfigService } from '#/app/config/config';
+import { IFlagService } from '#/app/flag/flag';
 import { DEFAULT_MCP_STARTUP_WAIT_MS, MCP_SECTION, type McpSection } from '#/app/mcpConfig/configSection';
 import {
   createUserMessage,
@@ -222,6 +230,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     @IAgentMediaResolverService private readonly mediaResolver: IAgentMediaResolverService,
     @IAgentTaskOutputService private readonly taskOutputs: IAgentTaskOutputService,
     @IManagedPolicyService private readonly managedPolicy: IManagedPolicyService,
+    @IFlagService private readonly flags: IFlagService,
   ) {
     super();
     const space = this.scopeContext.agentContext.space;
@@ -231,7 +240,10 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
       historyRevision: this.loop?.historyRevision ?? 0,
       infiniteRetry: this.infiniteRetryEnabled,
     }));
-    this.projector = new AgentLoopProjector((anomalies) => this.observer.reportProjectionRepairs(anomalies));
+    this.projector = new AgentLoopProjector(
+      (anomalies) => this.observer.reportProjectionRepairs(anomalies),
+      (stats) => this.observer.reportContentProjection(stats),
+    );
     this.requestMetadata = new RequestMetadataTracker(
       scopeContext,
       dispatcher,
@@ -459,6 +471,15 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     const providerType = request.attributes?.providerType;
     if (providerType === undefined) return false;
     return getProviderDefinition(providerType, requestModelOf(request).protocol)?.requestMetadata === true;
+  }
+
+  private contentProjectionPolicy(request: LlmRequest): ContentProjectionOptions | undefined {
+    if (requestSourceOf(request.attributes).type !== 'turn') return undefined;
+    if (this.scopeContext.forkedFrom !== undefined) return undefined;
+    if (!this.flags.enabled(CONTENT_PROJECTION_FLAG_ID)) return undefined;
+    const contextWindow = request.model.spec.maxInputSize ?? request.model.spec.maxContextSize;
+    if (contextWindow === undefined || !(contextWindow > 0)) return undefined;
+    return { contextWindow };
   }
 
   private syncRequester(): void {
@@ -694,6 +715,11 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     loop.policy.addResolver(createToolSelectResolver(this.toolSelect));
     registerAgentMediaTools(loop.policy);
     loop.policy.addResolver(createStructureResolver(this.projector));
+    loop.policy.addResolver(
+      createContentProjectionResolver(this.projector, (request) =>
+        this.contentProjectionPolicy(request),
+      ),
+    );
     registerAgentMediaPolicy(loop.policy, this.mediaResolver);
     loop.policy.addResolver(createRequestMetadataResolver(
       this.requestMetadata,
