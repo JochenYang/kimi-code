@@ -11,6 +11,10 @@ import type { RequestConfigSnapshot } from './requesterContract';
 import { createStructureRecovery, createStructureResolver } from '@moonshot-ai/core/llm/policy/structure';
 import type { LlmNoticeInput } from '@moonshot-ai/core/llm/response';
 import { shouldRenderWallTime } from '#/agent/contextMemory/toolResultRender';
+import { requestSourceOf } from './requesterContract';
+import { createContentProjectionResolver } from './contentProjectionResolver';
+import { CONTENT_PROJECTION_FLAG_ID } from './flag';
+import type { ContentProjectionOptions } from './contentProjection';
 import { createManagedInstructionsResolver } from './managedInstructionsPolicy';
 import { RequestMetadataTracker, createRequestMetadataResolver } from './requestMetadata';
 import { IAgentMediaResolverService } from '#/agent/media/mediaResolver';
@@ -35,6 +39,8 @@ import { IAgentTaskOutputService, taskNotificationId } from '#/features/task/age
 import { restoreTaskCompletions } from '#/features/task/agent/completionRestore';
 import { completionMessage as coreCompletionMessage, type ToolCompletionInput } from '@moonshot-ai/core/loop/tool/outcome';
 import { IConfigService } from '#/app/config/config';
+import { IFlagService } from '#/app/flag/flag';
+import { DEFAULT_MCP_STARTUP_WAIT_MS, MCP_SECTION, type McpSection } from '#/app/mcpConfig/configSection';
 import {
   createUserMessage,
   type ContentPart,
@@ -209,6 +215,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     @IAgentTaskOutputService private readonly taskOutputs: IAgentTaskOutputService,
     @IAgentTaskLifecycleBridge private readonly taskLifecycle: AgentTaskLifecycleBridge,
     @IManagedPolicyService private readonly managedPolicy: IManagedPolicyService,
+    @IFlagService private readonly flags: IFlagService,
   ) {
     super();
     this.taskLifecycle.bindNotifications({
@@ -324,6 +331,12 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     loop.policy.addResolver(createToolSelectResolver(() => this.toolSelect));
     registerAgentMediaTools(loop.policy);
     loop.policy.addResolver(createStructureResolver(structurePolicy));
+    loop.policy.addResolver(
+      createContentProjectionResolver(
+        (request) => this.contentProjectionPolicy(request),
+        (stats) => this.observer.reportContentProjection(stats),
+      ),
+    );
     registerAgentMediaPolicy(loop.policy, this.mediaResolver);
     loop.policy.addResolver(createRequestMetadataResolver(
       this.requestMetadata,
@@ -526,6 +539,15 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     const providerType = request.attributes?.providerType;
     if (providerType === undefined) return false;
     return getProviderDefinition(providerType, requestModelOf(request).protocol)?.requestMetadata === true;
+  }
+
+  private contentProjectionPolicy(request: LlmRequest): ContentProjectionOptions | undefined {
+    if (requestSourceOf(request.attributes).type !== 'turn') return undefined;
+    if (this.scopeContext.forkedFrom !== undefined) return undefined;
+    if (!this.flags.enabled(CONTENT_PROJECTION_FLAG_ID)) return undefined;
+    const contextWindow = request.model.spec.maxInputSize ?? request.model.spec.maxContextSize;
+    if (contextWindow === undefined || !(contextWindow > 0)) return undefined;
+    return { contextWindow };
   }
 
   private syncRequester(): void {
