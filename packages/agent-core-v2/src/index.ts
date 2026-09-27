@@ -642,7 +642,6 @@ export * from '#/features/tokenCounting/session/sessionTokenCounting';
 export * from '#/features/tokenCounting/session/sessionTokenCountingService';
 export * from '#/agent/loop/contentProjection';
 import '#/agent/loop/flag';
-export * from '#/agent/contextSize/tokenCalibration';
 export * from '#/features/plugin/agent/agentPlugin';
 export * from '#/features/plugin/agent/agentPluginOps';
 export * from '#/features/plugin/agent/agentPluginService';
