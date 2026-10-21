@@ -114,8 +114,6 @@ export const kimiModelEnvOverlay: ConfigEffectiveOverlay = {
         stream,
       });
       if (modelOverrides !== undefined) {
-        // Merge so TOML `[model_overrides]` (e.g. max_completion_tokens = 0)
-        // is not wiped when only a subset of KIMI_MODEL_* env knobs is set.
         effective['modelOverrides'] = {
           ...asRecord(effective['modelOverrides']),
           ...modelOverrides,
