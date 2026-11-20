@@ -472,12 +472,6 @@ function formatHeaderTail(args: {
   return plain.length > 0 ? currentTheme.dim(plain) : '';
 }
 
-/**
- * Wall-clock for the whole group from snapshot anchors only:
- * min(startedAtMs) → max(endedAtMs) when every started member has ended,
- * else → now. Unstarted members do not move the start anchor; they keep the
- * group active so end stays "now".
- */
 function groupWallClockSeconds(
   snapshots: readonly ToolCallSubagentSnapshot[],
 ): number | undefined {
