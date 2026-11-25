@@ -18,6 +18,7 @@ import { discoverFileSkills } from '#/features/skill/catalog/fileSkillDiscovery'
 import type { SkillDiscoveryResult } from '#/features/skill/catalog/skillDiscovery';
 import type { SkillRoot } from '#/features/skill/catalog/types';
 import { BugIndicatingError, Error2, ErrorCodes, PluginErrors } from '#/errors';
+import { resolveProgramPath } from '#/environment/programPath';
 import type { McpServerConfig } from '#/mcpCore/config-schema';
 import { parseAgentFileText } from '#/project/projectAgentProfileLoader/internal/agentFile';
 
@@ -2552,6 +2553,31 @@ function buildPluginBackendRuntimeEntry(input: {
   );
 }
 
+export interface PluginMcpRuntimeOptions {
+  readonly execPath: string;
+  readonly electron: boolean;
+  readonly systemNode: string | undefined;
+}
+
+export function pluginMcpRuntimeConfig(
+  config: McpServerConfig,
+  pluginRoot: string,
+  kimiHomeDir: string,
+  options: PluginMcpRuntimeOptions,
+): McpServerConfig {
+  return withPluginMcpRuntime({
+    config,
+    pluginId: '',
+    pluginRoot,
+    kimiHomeDir,
+    ensureDataDir: false,
+    allowBundledNode: true,
+    bundledNodePath: options.systemNode,
+    execPath: options.execPath,
+    electron: options.electron,
+  });
+}
+
 function withPluginMcpRuntime(input: {
   readonly config: McpServerConfig;
   readonly pluginId: string;
@@ -2560,6 +2586,8 @@ function withPluginMcpRuntime(input: {
   readonly ensureDataDir: boolean;
   readonly bundledNodePath?: string;
   readonly allowBundledNode: boolean;
+  readonly execPath?: string;
+  readonly electron?: boolean;
 }): McpServerConfig {
   const { config, pluginId, pluginRoot, kimiHomeDir } = input;
   if (config.transport === 'http' || config.transport === 'sse') return config;
@@ -2575,8 +2603,11 @@ function withPluginMcpRuntime(input: {
     KIMI_PLUGIN_ROOT: pluginRoot,
     KIMI_PLUGIN_DATA_DIR: pluginDataDir,
   };
+  const cwd = pluginMcpCwd(config.cwd, pluginRoot);
 
   const trimmedBundledNode = input.bundledNodePath?.trim();
+  const execPath = input.execPath ?? process.execPath;
+  const electron = input.electron ?? isElectron();
 
   if (
     config.command === 'node' &&
@@ -2588,32 +2619,50 @@ function withPluginMcpRuntime(input: {
       ...config,
       command: trimmedBundledNode,
       args: config.args ?? [],
-      cwd: config.cwd ?? pluginRoot,
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+      cwd,
+      ...(trimmedBundledNode === execPath ? { env: { ...env, ELECTRON_RUN_AS_NODE: '1' } } : { env }),
     };
   }
 
-  if (config.command === 'node' && input.allowBundledNode && isElectron()) {
+  if (config.command === 'node' && input.allowBundledNode && electron) {
     return {
       ...config,
-      command: process.execPath,
+      command: execPath,
       args: config.args ?? [],
-      cwd: config.cwd ?? pluginRoot,
+      cwd,
       env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
     };
   }
 
-  if (config.command === 'node' && input.allowBundledNode && isKimiNativeBinary()) {
+  if (config.command === 'node' && input.allowBundledNode && isNativeBinaryPath(execPath)) {
     return {
       ...config,
-      command: process.execPath,
+      command: execPath,
       args: [KIMI_NODE_FALLBACK_SUBCOMMAND, ...(config.args ?? [])],
-      cwd: config.cwd ?? pluginRoot,
+      cwd,
       env,
     };
   }
 
-  return { ...config, cwd: config.cwd ?? pluginRoot, env };
+  return { ...config, cwd, env };
+}
+
+function pluginMcpCwd(cwd: string | undefined, pluginRoot: string): string {
+  if (cwd === undefined) return pluginRoot;
+  if (path.isAbsolute(cwd)) return cwd;
+  return path.resolve(pluginRoot, cwd);
+}
+
+function isNativeBinaryPath(execPath: string): boolean {
+  return !path.basename(execPath).toLowerCase().startsWith('node');
+}
+
+function resolveSystemNode(): string | undefined {
+  try {
+    return resolveProgramPath('node', { cwd: process.cwd() });
+  } catch {
+    return undefined;
+  }
 }
 
 function ensurePluginDataDirSync(kimiHomeDir: string, pluginDataDir: string): void {
@@ -2629,10 +2678,6 @@ function ensurePluginDataDirSync(kimiHomeDir: string, pluginDataDir: string): vo
 
 function isElectron(): boolean {
   return typeof process.versions['electron'] === 'string';
-}
-
-function isKimiNativeBinary(): boolean {
-  return !path.basename(process.execPath).toLowerCase().startsWith('node');
 }
 
 async function discoverPluginSkills(
