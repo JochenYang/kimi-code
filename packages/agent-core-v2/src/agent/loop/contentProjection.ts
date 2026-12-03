@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { Message } from '@moonshot-ai/core/llm/message';
-import { estimateTokensForMessage, estimateTokensForMessages } from '#/llm-adapter/contract/tokens';
+import { estimateTokensForMessage, estimateTokensForMessages } from '#/session/tokenCounting/tokens';
 
 export const CONTENT_PROJECTION_SOFT_THRESHOLD_RATIO = 0.6;
 export const CONTENT_PROJECTION_DEFAULT_KEEP_RECENT_TOKENS = 20_000;

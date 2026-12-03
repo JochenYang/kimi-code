@@ -9,8 +9,12 @@ export const microCompactionFlag: FlagDefinitionInput = {
   description:
     'When enabled, allows cache-aware suffix trimming of aged oversized tool results before full compaction. Default off; experimental only.',
   env: MICRO_COMPACTION_FLAG_ENV,
-  default: false,
-  surface: 'core',
+  stages: {
+    tui: 'experimental',
+    desktop: 'experimental',
+    web: 'experimental',
+  },
+  effectTiming: 'immediate',
 };
 
 registerFlagDefinition(microCompactionFlag);
