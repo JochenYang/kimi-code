@@ -321,6 +321,12 @@ entries:
         test: packages/agent-core-v2/test/integration/conversation/randomSequences/runner.ts
         case: hookResults
 
+  - id: C11
+    operation: Turn on the content projection experimental flag, then let the context grow past its soft threshold and continue
+    promise: keeps
+    coverage: []
+    gap: Content projection is experimental and off by default; a scenario needs the flag turned on in the scenario config and a way to make the context cross its soft threshold, then assert the fold and cut markers only touch aged tool results that are already behind the prefix.
+
   - id: D1
     operation: Approve, approve for the session, reject or reject with feedback, then continue
     promise: keeps
@@ -540,6 +546,11 @@ sources:
     name: agent-request-metadata
     affects: nothing
     reason: Adds the X-Msh-Client-Metadata request header for attribution and leaves the body, which is what the provider caches, as it was.
+
+  - kind: resolver
+    name: content-projection
+    affects: request
+    entries: [C11]
 
   - kind: resolver
     name: managed-instructions
