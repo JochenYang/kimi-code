@@ -1,6 +1,6 @@
 import { type FlagDefinitionInput, registerFlagDefinition } from '#/app/flag/flagRegistry';
 
-export const CONTENT_PROJECTION_FLAG_ID = 'context-projection';
+export const CONTENT_PROJECTION_FLAG_ID = 'content_projection';
 export const CONTENT_PROJECTION_FLAG_ENV = 'KIMI_CODE_EXPERIMENTAL_CONTENT_PROJECTION';
 
 export const contentProjectionFlag: FlagDefinitionInput = {

@@ -1,6 +1,6 @@
 import { type FlagDefinitionInput, registerFlagDefinition } from '#/app/flag/flagRegistry';
 
-export const MICRO_COMPACTION_FLAG_ID = 'micro-compaction';
+export const MICRO_COMPACTION_FLAG_ID = 'micro_compaction';
 export const MICRO_COMPACTION_FLAG_ENV = 'KIMI_CODE_EXPERIMENTAL_MICRO_COMPACTION';
 
 export const microCompactionFlag: FlagDefinitionInput = {
