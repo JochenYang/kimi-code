@@ -10,7 +10,6 @@ import {
 } from '#/agent/loop/contentProjection';
 import { AgentLoopRequestObserver } from '#/agent/loop/requestObservation';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
-import { IAgentStateService } from '#/agent/state/agentState';
 import { IEventDispatcher } from '#/state/eventDispatcher';
 import { ISessionUsageService } from '#/features/usage/session/sessionUsage';
 import { SessionRequestAttributionService } from '#/session/requestAttribution/requestAttributionService';

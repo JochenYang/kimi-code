@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { Message } from '@moonshot-ai/core/llm/message';
-import { estimateTokensForMessage, estimateTokensForMessages } from '#/features/tokenCounting/session/tokens';
+import { estimateMessageTokens, estimateMessagesTokens } from '@moonshot-ai/core/llm/context-usage';
 
 export const CONTENT_PROJECTION_SOFT_THRESHOLD_RATIO = 0.6;
 export const CONTENT_PROJECTION_DEFAULT_KEEP_RECENT_TOKENS = 20_000;
@@ -65,7 +65,7 @@ export function computeContentProtection(
   if (keepRecentTokens > 0) {
     let accumulated = 0;
     for (let i = messages.length - 1; i >= 0; i -= 1) {
-      accumulated += estimateTokensForMessage(messages[i]!);
+      accumulated += estimateMessageTokens(messages[i]!);
       tailStart = i;
       if (accumulated >= keepRecentTokens) break;
     }
@@ -154,7 +154,7 @@ export function applyContentProjection(
   messages: readonly Message[],
   options: ContentProjectionOptions,
 ): ContentProjectionResult {
-  const originalTokens = estimateTokensForMessages(messages);
+  const originalTokens = estimateMessagesTokens(messages);
   const originalChars = totalContentChars(messages);
   const base = {
     originalTokens,
@@ -198,7 +198,7 @@ export function applyContentProjection(
     stats: {
       ...base,
       applied: true,
-      projectedTokens: estimateTokensForMessages(projected),
+      projectedTokens: estimateMessagesTokens(projected),
       projectedChars: totalContentChars(projected),
       repeatedFolds: folded.folds,
       largeCuts: cut.cuts,
