@@ -20,7 +20,7 @@ import {
 import type { HookImplementerRegistration } from '@moonshot-ai/core/hook/registry';
 import { createControlledPromise } from '@antfu/utils';
 import { ToolExecutor } from '@moonshot-ai/core/tool/tool-executor';
-import type { ToolExecutionEvent, ToolExecutionSnapshot, ToolExecutorHook } from '@moonshot-ai/core/tool/types';
+import type { ToolExecutionEvent, ToolExecutorHook } from '@moonshot-ai/core/tool/types';
 
 import {
   IAgentToolExecutorService,

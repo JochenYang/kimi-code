@@ -60,7 +60,7 @@ export interface AppState {
   contextTokens: number;
   maxContextTokens: number;
   cumulativeTokens?: number;
-  lastTokenSpeed: number | null;
+  lastTokenSpeed?: number | null;
   isCompacting: boolean;
   isReplaying: boolean;
   streamingPhase: 'idle' | 'waiting' | 'thinking' | 'composing' | 'shell';

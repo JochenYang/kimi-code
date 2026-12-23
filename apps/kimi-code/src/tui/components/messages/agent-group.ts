@@ -166,7 +166,7 @@ export class AgentGroupComponent extends Container implements DomComponent {
     const total = snapshots.length;
     const counts = countPhases(snapshots);
     const allDone = total > 0 && counts.terminal === total;
-    const elapsedSeconds = maxElapsedSeconds(snapshots);
+    const elapsedSeconds = groupWallClockSeconds(snapshots);
 
     this.domBulletBlock!.style.color = themeColor(allDone ? 'success' : 'text');
     const headerLabel = computeHeaderLabel(snapshots, counts, allDone);
