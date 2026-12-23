@@ -181,7 +181,7 @@ function shouldShowDetachHint(snapshots: readonly ToolCallSubagentSnapshot[]): b
 }
 
 function headerTotals(snapshots: readonly ToolCallSubagentSnapshot[], allDone: boolean) {
-  const elapsedSeconds = maxElapsedSeconds(snapshots);
+  const elapsedSeconds = groupWallClockSeconds(snapshots);
   if (!allDone) return { toolCount: 0, tokens: 0, elapsedSeconds };
   return {
     toolCount: snapshots.reduce((acc, s) => acc + s.toolCount, 0),
