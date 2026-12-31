@@ -970,7 +970,6 @@ describe('AgentProfileService (wire-backed config.update)', () => {
     });
   });
 
->>>>>>> fabc41f9ef (fix(agent-core-v2): openai cache key and session header placeholders)
   it('resolves the session cache-key intent for non-Kimi protocols too', () => {
     modelCatalog = createModelCatalogStub({
       'claude-sonnet': createTestModel({ id: 'claude-sonnet', protocol: 'anthropic' }),

@@ -18,7 +18,6 @@ import { discoverFileSkills } from '#/features/skill/catalog/fileSkillDiscovery'
 import type { SkillDiscoveryResult } from '#/features/skill/catalog/skillDiscovery';
 import type { SkillRoot } from '#/features/skill/catalog/types';
 import { BugIndicatingError, Error2, ErrorCodes, PluginErrors } from '#/errors';
-import { resolveProgramPath } from '#/environment/programPath';
 import type { McpServerConfig } from '#/mcpCore/config-schema';
 import { parseAgentFileText } from '#/project/projectAgentProfileLoader/internal/agentFile';
 
@@ -2528,7 +2527,7 @@ function buildPluginBackendRuntimeEntry(input: {
     ...(input.managed !== undefined ? { managed: input.managed } : {}),
   });
 
-  if (input.allowBundledNode && isKimiNativeBinary() && !trimmedBundledNode && !isElectron()) {
+  if (input.allowBundledNode && isNativeBinaryPath(process.execPath) && !trimmedBundledNode && !isElectron()) {
     return buildEntry(process.execPath, [KIMI_NODE_FALLBACK_SUBCOMMAND, backend.resolvedEntry], {
       [KIMI_PLUGIN_BACKEND_MODULE_ENV]: '1',
       [KIMI_PLUGIN_BACKEND_ENTRY_ENV]: backend.resolvedEntry,
@@ -2592,7 +2591,9 @@ function withPluginMcpRuntime(input: {
   const { config, pluginId, pluginRoot, kimiHomeDir } = input;
   if (config.transport === 'http' || config.transport === 'sse') return config;
 
-  const pluginDataDir = resolvePluginDataDirPath(kimiHomeDir, pluginId);
+  const pluginDataDir = pluginId === ''
+    ? path.join(kimiHomeDir, 'plugin-data')
+    : resolvePluginDataDirPath(kimiHomeDir, pluginId);
   if (input.ensureDataDir) {
     ensurePluginDataDirSync(kimiHomeDir, pluginDataDir);
   }
@@ -2655,14 +2656,6 @@ function pluginMcpCwd(cwd: string | undefined, pluginRoot: string): string {
 
 function isNativeBinaryPath(execPath: string): boolean {
   return !path.basename(execPath).toLowerCase().startsWith('node');
-}
-
-function resolveSystemNode(): string | undefined {
-  try {
-    return resolveProgramPath('node', { cwd: process.cwd() });
-  } catch {
-    return undefined;
-  }
 }
 
 function ensurePluginDataDirSync(kimiHomeDir: string, pluginDataDir: string): void {
